@@ -1,0 +1,62 @@
+USE QuanLySasin;
+GO
+
+-- 1. VIEW: Danh sách nhân viên kèm bộ phận và vị trí
+CREATE VIEW vw_DanhSachNhanVien AS
+SELECT nv.MaNV, nv.Hoten, bp.TenBP, vt.TenVT, nv.Hinhthuc, nv.Trangthai
+FROM NHANVIEN nv
+JOIN BOPHAN bp ON nv.MaBP = bp.MaBP
+JOIN VITRI vt ON nv.MaVT = vt.MaVT;
+GO
+
+-- 2. FUNCTION (Hàm): Tính số giờ làm thực tế từ giờ vào và giờ ra
+CREATE FUNCTION fn_TinhGioLam (@GioVao TIME, @GioRa TIME)
+RETURNS DECIMAL(5,2)
+AS
+BEGIN
+    IF @GioVao IS NULL OR @GioRa IS NULL RETURN 0;
+    RETURN ROUND(CAST(DATEDIFF(MINUTE, @GioVao, @GioRa) AS DECIMAL(10,2)) / 60.0, 2);
+END;
+GO
+
+-- 3. PROCEDURE (Thủ tục): Tính lại thực lĩnh cho 1 bảng lương
+CREATE PROCEDURE sp_TinhThucLinh @MaBangLuong INT
+AS
+BEGIN
+    UPDATE BANGLUONG
+    SET Thuclinh = Luongtheocong + Luonglamthem + Tongphucap + Tongthuong - Tongkhoantru
+    WHERE MaBangLuong = @MaBangLuong;
+END;
+GO
+
+-- 4. CÁC CÂU LỆNH TRUY VẤN CƠ BẢN
+-- Câu 1: Đếm số lượng nhân viên theo từng bộ phận
+SELECT bp.TenBP, COUNT(nv.MaNV) AS SoNhanVien
+FROM BOPHAN bp
+LEFT JOIN NHANVIEN nv ON bp.MaBP = nv.MaBP
+GROUP BY bp.TenBP;
+
+-- Câu 2: Xem lịch phân ca của nhân viên kèm tên ca
+SELECT pc.Ngaylamviec, nv.MaNV, nv.Hoten, ca.TenCa, ca.Giobatdau, ca.Gioketthuc
+FROM PHANCA pc
+JOIN NHANVIEN nv ON pc.MaNV = nv.MaNV
+JOIN CALAM ca ON pc.MaCa = ca.MaCa
+ORDER BY pc.Ngaylamviec, nv.MaNV;
+
+-- Câu 3: Tính số giờ làm thực tế từ bảng chấm công bằng hàm vừa tạo
+SELECT cc.Ngaycham, nv.Hoten, cc.Giovao, cc.Giora,
+       dbo.fn_TinhGioLam(cc.Giovao, cc.Giora) AS SoGioLam
+FROM CHAMCONG cc
+JOIN NHANVIEN nv ON cc.MaNV = nv.MaNV;
+
+-- Câu 4: Xem bảng lương thực lĩnh tháng 11/2026 (kỳ KL202611)
+SELECT nv.MaNV, nv.Hoten, bl.Ngaycong, bl.Giolamthem, bl.Thuclinh
+FROM BANGLUONG bl
+JOIN NHANVIEN nv ON bl.MaNV = nv.MaNV
+WHERE bl.MaKyLuong = 'KL202611'
+ORDER BY bl.Thuclinh DESC;
+
+-- Câu 5: Chạy thử View và Procedure
+SELECT * FROM vw_DanhSachNhanVien;
+EXEC sp_TinhThucLinh @MaBangLuong = 1;
+GO
